@@ -31,7 +31,7 @@ services:
       STATIC_DIR: /app/static
       AUTH_SECRET: ${AUTH_SECRET:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3-flash-preview}
       GEMINI_MODE: ${GEMINI_MODE:-live}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:

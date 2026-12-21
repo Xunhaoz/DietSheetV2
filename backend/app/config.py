@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     auth_secret: SecretStr = Field(default_factory=lambda: SecretStr(secrets.token_hex(32)))
     gemini_api_key: SecretStr | None = None
     gemini_model: str = Field(
-        default="gemini-2.5-flash",
+        default="gemini-3-flash-preview",
         min_length=1,
         max_length=200,
         pattern=r"^[A-Za-z0-9._-]+$",
