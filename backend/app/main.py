@@ -15,6 +15,7 @@ from app.errors import register_error_handlers
 from app.gemini import AnalyzerFn
 from app.models import Meal
 from app.routers.body import router as body_router
+from app.routers.dashboard import router as dashboard_router
 from app.routers.goals import router as goals_router
 from app.routers.meals import router as meals_router
 
@@ -81,6 +82,7 @@ def create_app(
     app.include_router(meals_router)
     app.include_router(goals_router)
     app.include_router(body_router)
+    app.include_router(dashboard_router)
 
     static_dir = _resolve_static_dir(cfg)
     if static_dir is not None and (static_dir / "index.html").is_file():
