@@ -54,6 +54,22 @@ Self-hosted multi-user meal & body-composition tracker with Gemini vision nutrit
      uv run --no-sync python -m app.cli rotate-token --handle alice
    ```
 
+   > **Using `deploy/compose.override.yaml` (production / reverse proxy hosts)**:
+   > Passing `-f deploy/compose.yaml` explicitly disables Docker Compose's automatic loading of `deploy/compose.override.yaml`. If your override sets a custom project `name:` (or custom network/ports), omitting `-f deploy/compose.override.yaml` falls back to the default `deploy` project and fails with `service "app" is not running`.
+   >
+   > Include both files from the repo root:
+   >
+   > ```bash
+   > docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml exec app \
+   >   uv run --no-sync python -m app.cli rotate-token --handle alice
+   > ```
+   >
+   > Or run `docker compose` from inside `deploy/`, where both `compose.yaml` and `compose.override.yaml` are merged automatically:
+   >
+   > ```bash
+   > cd deploy && docker compose exec app uv run --no-sync python -m app.cli list-users
+   > ```
+
 4. **Open the dashboard**:
 
    Visit `http://localhost:8000/dashboard?user=alice`.
@@ -65,7 +81,7 @@ Self-hosted multi-user meal & body-composition tracker with Gemini vision nutrit
 Configure a Shortcut using **Get Contents of URL**:
 
 - **URL**: `POST https://<your-domain>/api/v1/meals`
-- **Headers**: `Authorization: Bearer <upload-token>`
+- **Headers**: `Authorization: Bearer <64-char-hex-token>` (printed once by `create-user` or `rotate-token`)
 - **Request Body**: `Form` (`multipart/form-data`)
 
 | Field | Required | Format / Values |
@@ -120,7 +136,7 @@ npx tsc --noEmit && npm run build
 `.github/workflows/deploy.yml` runs on pull requests, pushes to `main`, and manual `workflow_dispatch`:
 
 - **CI (`ci` job)**: Runs backend `uv run ruff check .` and `uv run pytest -v`, frontend `npx tsc --noEmit` and `npm run build`, and shell syntax checks on `deploy/entrypoint.sh` and `deploy/deploy.sh`.
-- **Deploy (`deploy` job)**: On `main` (non-PR) after CI passes, connects to the target host over SSH in the `production` environment, checks out the tested commit, and executes `deploy/deploy.sh` to rebuild containers and verify container health.
+- **Deploy (`deploy` job)**: On `main` (non-PR) after CI passes, connects to the target host over SSH in the `production` environment, checks out the tested commit, and executes `deploy/deploy.sh` (which automatically includes a gitignored `deploy/compose.override.yaml` if present) to rebuild containers and verify container health.
 
 Configure the following in GitHub **Settings → Environments → `production`**:
 
