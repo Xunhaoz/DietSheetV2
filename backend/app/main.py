@@ -14,6 +14,7 @@ from app.db import DbSession, create_db_engine, create_session_factory
 from app.errors import register_error_handlers
 from app.gemini import AnalyzerFn
 from app.models import Meal
+from app.routers.goals import router as goals_router
 from app.routers.meals import router as meals_router
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,7 @@ def create_app(
         return {"status": "ok"}
 
     app.include_router(meals_router)
+    app.include_router(goals_router)
 
     static_dir = _resolve_static_dir(cfg)
     if static_dir is not None and (static_dir / "index.html").is_file():
