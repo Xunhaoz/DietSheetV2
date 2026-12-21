@@ -68,6 +68,12 @@ Self-hosted multi-user meal & body-composition tracker with Gemini vision nutrit
    >
    > ```bash
    > cd deploy && docker compose exec app uv run --no-sync python -m app.cli list-users
+   >
+   > # Reload after editing deploy/.env (`restart` does not reload .env)
+   > cd deploy && docker compose up -d
+   >
+   > # Rebuild and redeploy manually
+   > cd deploy && docker compose up -d --build
    > ```
 
 4. **Open the dashboard**:
