@@ -2,6 +2,8 @@
 .legacy_code/
 .env
 **/.env
+compose.override.yaml
+**/compose.override.yaml
 .venv/
 __pycache__/
 *.py[cod]

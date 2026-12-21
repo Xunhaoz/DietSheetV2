@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.."
 
 REF="${1:-origin/main}"
 COMPOSE=(docker compose -f deploy/compose.yaml)
+if [ -f deploy/compose.override.yaml ]; then
+  COMPOSE+=(-f deploy/compose.override.yaml)
+fi
 
 git fetch --prune origin
 git checkout -f --detach "$REF"
