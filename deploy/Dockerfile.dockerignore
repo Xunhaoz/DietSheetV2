@@ -1,4 +1,7 @@
 .git
+.github
+docs
+README.md
 .DS_Store
 **/.DS_Store
 .legacy_code
