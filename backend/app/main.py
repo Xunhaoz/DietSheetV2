@@ -12,8 +12,9 @@ from sqlalchemy import text, update
 from app.config import Settings, get_settings
 from app.db import DbSession, create_db_engine, create_session_factory
 from app.errors import register_error_handlers
-from typing import Any
+from app.gemini import AnalyzerFn
 from app.models import Meal
+from app.routers.meals import router as meals_router
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def _resolve_static_dir(settings: Settings) -> Path | None:
 
 def create_app(
     settings: Settings | None = None,
-    analyzer: Any = None,
+    analyzer: AnalyzerFn | None = None,
     *,
     sync_background: bool = False,
 ) -> FastAPI:
@@ -75,6 +76,7 @@ def create_app(
         db.execute(text("SELECT 1"))
         return {"status": "ok"}
 
+    app.include_router(meals_router)
 
     static_dir = _resolve_static_dir(cfg)
     if static_dir is not None and (static_dir / "index.html").is_file():
