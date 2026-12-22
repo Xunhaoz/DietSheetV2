@@ -1,20 +1,12 @@
 import type { BodyMeasurementOut } from '../api';
 import { formatDateInZone, formatNumber } from '../utils';
+import LogoMark from './LogoMark';
 
 interface SidebarProps {
   timezone: string;
   latestBody: BodyMeasurementOut | null;
   onOpenGoals: () => void;
   onOpenBody: () => void;
-}
-
-function LogoMark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="2.4" />
-      <circle cx="12" cy="12" r="3" fill="currentColor" />
-    </svg>
-  );
 }
 
 function OverviewIcon() {
@@ -65,7 +57,7 @@ export default function Sidebar({
         <div className="sidebar-brand">
           <div className="sidebar-brand-left">
             <span className="sidebar-logo">
-              <LogoMark />
+              <LogoMark size={21} />
             </span>
             <span className="sidebar-brand-text">DietSheet</span>
           </div>
