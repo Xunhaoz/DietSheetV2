@@ -49,6 +49,13 @@ class MealPatch(CamelModel):
     fiber_g: float | None = Field(default=None, ge=0, le=1000)
 
 
+class MealReanalyze(CamelModel):
+    captured_at: datetime | None = None
+    meal_type: MealType | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    foods: str | None = Field(default=None, max_length=6000)
+
+
 class GoalsIn(CamelModel):
     calories_kcal: float | None = Field(default=None, gt=0, le=20000)
     carbs_g: float | None = Field(default=None, gt=0, le=5000)

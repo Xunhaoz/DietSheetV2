@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import (
     APIRouter,
     BackgroundTasks,
+    Body,
     File,
     Form,
     Request,
@@ -28,7 +29,7 @@ from app.routers.helpers import (
     parse_iso_datetime,
     to_decimal,
 )
-from app.schemas import MealOut, MealPatch, MealReceipt
+from app.schemas import MealOut, MealPatch, MealReanalyze, MealReceipt
 
 router = APIRouter(prefix="/api/v1", tags=["meals"])
 
@@ -37,19 +38,74 @@ MANUAL_NUTRITION_FIELDS = frozenset(
 )
 
 
-def _schedule_analysis(request: Request, background_tasks: BackgroundTasks, meal_id: UUID) -> None:
+def _cancel_meal_analysis(request: Request, meal_id: UUID) -> int:
+    generations: dict[UUID, int] = request.app.state.analysis_generations
+    gen = generations.get(meal_id, 0) + 1
+    generations[meal_id] = gen
+
+    meal_tasks: dict[UUID, asyncio.Task[None]] = request.app.state.meal_tasks
+    prev_task = meal_tasks.pop(meal_id, None)
+    if prev_task is not None and not prev_task.done():
+        try:
+            running_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            running_loop = None
+        task_loop = prev_task.get_loop()
+        if running_loop is task_loop:
+            prev_task.cancel()
+        elif not task_loop.is_closed():
+            task_loop.call_soon_threadsafe(prev_task.cancel)
+    return gen
+
+
+def _schedule_analysis(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    meal_id: UUID,
+    *,
+    foods_hint: str | None = None,
+) -> None:
     settings: Settings = request.app.state.settings
     session_factory = request.app.state.session_factory
     analyzer = request.app.state.analyzer
+    generations: dict[UUID, int] = request.app.state.analysis_generations
+    generation = _cancel_meal_analysis(request, meal_id)
 
     if getattr(request.app.state, "sync_background", False):
-        background_tasks.add_task(run_meal_analysis, meal_id, session_factory, settings, analyzer)
+        background_tasks.add_task(
+            run_meal_analysis,
+            meal_id,
+            session_factory,
+            settings,
+            analyzer,
+            foods_hint=foods_hint,
+            generation=generation,
+            generations=generations,
+        )
         return
 
-    task = asyncio.create_task(run_meal_analysis(meal_id, session_factory, settings, analyzer))
+    task = asyncio.create_task(
+        run_meal_analysis(
+            meal_id,
+            session_factory,
+            settings,
+            analyzer,
+            foods_hint=foods_hint,
+            generation=generation,
+            generations=generations,
+        )
+    )
     bg_tasks: set[asyncio.Task[None]] = request.app.state.bg_tasks
+    meal_tasks: dict[UUID, asyncio.Task[None]] = request.app.state.meal_tasks
     bg_tasks.add(task)
-    task.add_done_callback(bg_tasks.discard)
+    meal_tasks[meal_id] = task
+
+    def _cleanup(done_task: asyncio.Task[None]) -> None:
+        bg_tasks.discard(done_task)
+        if meal_tasks.get(meal_id) is done_task:
+            meal_tasks.pop(meal_id, None)
+
+    task.add_done_callback(_cleanup)
 
 
 @router.post("/meals", status_code=202, response_model=MealReceipt)
@@ -122,10 +178,56 @@ def get_meal_photo(
     )
 
 
+@router.post("/meals/{meal_id}/reanalyze", status_code=202, response_model=MealOut)
+async def reanalyze_meal(
+    meal_id: UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: CurrentUser,
+    db: DbSession,
+    body: Annotated[MealReanalyze | None, Body()] = None,
+) -> MealOut:
+    meal = db.scalar(select(Meal).where(Meal.id == meal_id, Meal.user_id == user.id))
+    if meal is None:
+        raise NotFoundError("meal_not_found", "Meal not found")
+
+    settings: Settings = request.app.state.settings
+    if not get_photo_path(settings.photo_dir, meal_id).is_file():
+        raise NotFoundError("photo_not_found", "Photo not found")
+
+    foods_hint: str | None = None
+    if body is not None:
+        fields = body.model_fields_set
+        if "captured_at" in fields:
+            if body.captured_at is None:
+                raise InvalidInputError("invalid_datetime", "capturedAt cannot be null")
+            meal.captured_at = ensure_utc(body.captured_at)
+        if "meal_type" in fields:
+            if body.meal_type is None:
+                raise InvalidInputError("invalid_meal_type", "mealType cannot be null")
+            meal.meal_type = body.meal_type
+        if "notes" in fields:
+            cleaned_notes = body.notes.strip() if body.notes is not None else None
+            meal.notes = cleaned_notes if cleaned_notes else None
+        if "foods" in fields:
+            cleaned_foods = body.foods.strip() if body.foods is not None else None
+            meal.foods = cleaned_foods if cleaned_foods else None
+            if meal.foods is not None:
+                foods_hint = meal.foods
+
+    meal.status = "analyzing"
+    db.commit()
+    db.refresh(meal)
+
+    _schedule_analysis(request, background_tasks, meal.id, foods_hint=foods_hint)
+    return meal_to_out(meal)
+
+
 @router.patch("/meals/{meal_id}", response_model=MealOut)
 def patch_meal(
     meal_id: UUID,
     body: MealPatch,
+    request: Request,
     user: CurrentUser,
     db: DbSession,
 ) -> MealOut:
@@ -162,6 +264,8 @@ def patch_meal(
 
     db.commit()
     db.refresh(meal)
+    if fields & MANUAL_NUTRITION_FIELDS:
+        _cancel_meal_analysis(request, meal.id)
     return meal_to_out(meal)
 
 
@@ -178,6 +282,7 @@ def delete_meal(
 
     db.delete(meal)
     db.commit()
+    _cancel_meal_analysis(request, meal_id)
     settings: Settings = request.app.state.settings
     delete_photo(settings.photo_dir, meal_id)
     return Response(status_code=204)

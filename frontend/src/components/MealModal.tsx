@@ -5,8 +5,10 @@ import {
   deleteMeal,
   type MealOut,
   type MealPatch,
+  type MealReanalyzeInput,
   type MealType,
   patchMeal,
+  reanalyzeMeal,
 } from '../api';
 import {
   formatDateTimeInZone,
@@ -40,6 +42,34 @@ function CloseIcon() {
         stroke="currentColor"
         strokeWidth="2"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ReanalyzeIcon({ spinning = false }: { spinning?: boolean }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={spinning ? 'icon-spin' : undefined}
+    >
+      <path
+        d="M21 12a9 9 0 1 1-2.64-6.36L21 8"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M21 3v5h-5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -118,7 +148,41 @@ export default function MealModal({
     },
   });
 
-  const busy = updateMutation.isPending || deleteMutation.isPending;
+  const reanalyzeMutation = useMutation({
+    mutationFn: (payload: MealReanalyzeInput) => reanalyzeMeal(handle, meal.id, payload),
+    onSuccess: (updated) => {
+      queryClient.setQueriesData<DashboardOut>({ queryKey: ['dashboard', handle] }, (prev) => {
+        if (!prev) return prev;
+        const existing = prev.meals.find((m) => m.id === updated.id);
+        if (!existing) return prev;
+        const analyzingDelta =
+          existing.status !== 'analyzing' && updated.status === 'analyzing' ? 1 : 0;
+        const failedDelta =
+          existing.status === 'failed' && updated.status !== 'failed' ? -1 : 0;
+        return {
+          ...prev,
+          meals: prev.meals.map((m) => (m.id === updated.id ? updated : m)),
+          summary: {
+            ...prev.summary,
+            analyzingCount: Math.max(0, prev.summary.analyzingCount + analyzingDelta),
+            failedCount: Math.max(0, prev.summary.failedCount + failedDelta),
+          },
+        };
+      });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+      const prevDay = toDateAndTimeInZone(meal.capturedAt, timezone).date;
+      const nextDay = toDateAndTimeInZone(updated.capturedAt, timezone).date;
+      setIsEditing(false);
+      setConfirmDelete(false);
+      setFormError(null);
+      onUpdated(updated, isIsoDate(nextDay) && nextDay !== prevDay ? nextDay : null);
+    },
+    onError: (err) => {
+      setFormError(err instanceof Error ? err.message : 'Failed to re-analyze meal.');
+    },
+  });
+
+  const busy = updateMutation.isPending || deleteMutation.isPending || reanalyzeMutation.isPending;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -219,6 +283,46 @@ export default function MealModal({
     updateMutation.mutate(patch);
   };
 
+  const handleReanalyze = () => {
+    setFormError(null);
+    setConfirmDelete(false);
+    reanalyzeMutation.mutate({});
+  };
+
+  const handleReanalyzeFromEdit = () => {
+    setFormError(null);
+
+    if (!isIsoDate(date)) {
+      setFormError('Please select a valid date.');
+      return;
+    }
+    if (!time) {
+      setFormError('Please select a valid time.');
+      return;
+    }
+
+    const payload: MealReanalyzeInput = {};
+    const origDt = toDateAndTimeInZone(meal.capturedAt, timezone);
+    if (date !== origDt.date || time !== origDt.time) {
+      payload.capturedAt = zonedDateTimeToIsoUtc(date, time, timezone);
+    }
+    if (mealType !== meal.mealType) {
+      payload.mealType = mealType;
+    }
+
+    const cleanedNotes = notes.trim() || null;
+    if (cleanedNotes !== (meal.notes ?? null)) {
+      payload.notes = cleanedNotes;
+    }
+
+    const cleanedFoods = foods.trim() || null;
+    if (cleanedFoods !== (meal.foods ?? null)) {
+      payload.foods = cleanedFoods;
+    }
+
+    reanalyzeMutation.mutate(payload);
+  };
+
   return (
     <div
       className="modal-backdrop"
@@ -279,7 +383,7 @@ export default function MealModal({
               )}
               {meal.status === 'failed' && (
                 <div className="alert-error">
-                  Automatic analysis failed. Use Edit to enter nutrition manually.
+                  Automatic analysis failed. Try Re-analyze or use Edit to enter nutrition manually.
                 </div>
               )}
 
@@ -362,6 +466,7 @@ export default function MealModal({
                     id="edit-meal-type"
                     className="select"
                     value={mealType}
+                    disabled={busy}
                     onChange={(e) => setMealType(e.target.value as MealType)}
                   >
                     {MEAL_TYPE_OPTIONS.map((opt) => (
@@ -382,6 +487,7 @@ export default function MealModal({
                   className="textarea"
                   value={foods}
                   maxLength={6000}
+                  disabled={busy}
                   placeholder="Recognized foods"
                   onChange={(e) => setFoods(e.target.value)}
                 />
@@ -399,6 +505,7 @@ export default function MealModal({
                     min="0"
                     max="50000"
                     className="input"
+                    disabled={busy}
                     placeholder="Unknown"
                     value={calories}
                     onChange={(e) => setCalories(e.target.value)}
@@ -415,6 +522,7 @@ export default function MealModal({
                     min="0"
                     max="5000"
                     className="input"
+                    disabled={busy}
                     placeholder="Unknown"
                     value={carbs}
                     onChange={(e) => setCarbs(e.target.value)}
@@ -431,6 +539,7 @@ export default function MealModal({
                     min="0"
                     max="2000"
                     className="input"
+                    disabled={busy}
                     placeholder="Unknown"
                     value={protein}
                     onChange={(e) => setProtein(e.target.value)}
@@ -447,6 +556,7 @@ export default function MealModal({
                     min="0"
                     max="2000"
                     className="input"
+                    disabled={busy}
                     placeholder="Unknown"
                     value={fat}
                     onChange={(e) => setFat(e.target.value)}
@@ -463,6 +573,7 @@ export default function MealModal({
                     min="0"
                     max="1000"
                     className="input"
+                    disabled={busy}
                     placeholder="Unknown"
                     value={fiber}
                     onChange={(e) => setFiber(e.target.value)}
@@ -479,7 +590,8 @@ export default function MealModal({
                   className="textarea"
                   value={notes}
                   maxLength={2000}
-                  placeholder="Optional notes"
+                  disabled={busy}
+                  placeholder="Describe items, portions, or corrections for AI re-analysis"
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
@@ -487,7 +599,7 @@ export default function MealModal({
           )}
         </div>
 
-        <div className="modal-footer">
+        <div className={`modal-footer${isEditing ? ' modal-footer-edit' : ''}`}>
           {!isEditing ? (
             <>
               {confirmDelete ? (
@@ -522,36 +634,69 @@ export default function MealModal({
               )}
 
               <div className="modal-footer-right">
-                <button type="button" className="btn btn-secondary" onClick={onClose}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={onClose}
+                >
                   Close
                 </button>
-                <button type="button" className="btn btn-primary" onClick={handleStartEdit}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy || meal.status === 'analyzing'}
+                  onClick={handleReanalyze}
+                >
+                  <ReanalyzeIcon spinning={reanalyzeMutation.isPending || meal.status === 'analyzing'} />
+                  {reanalyzeMutation.isPending || meal.status === 'analyzing'
+                    ? 'Analyzing...'
+                    : 'Re-analyze'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={handleStartEdit}
+                >
                   Edit
                 </button>
               </div>
             </>
           ) : (
-            <div className="modal-footer-right">
+            <>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary meal-reanalyze-edit-btn"
                 disabled={busy}
-                onClick={() => {
-                  setIsEditing(false);
-                  setFormError(null);
-                }}
+                onClick={handleReanalyzeFromEdit}
               >
-                Cancel
+                <ReanalyzeIcon spinning={reanalyzeMutation.isPending} />
+                {reanalyzeMutation.isPending ? 'Analyzing...' : 'Save & Re-analyze'}
               </button>
-              <button
-                type="submit"
-                form="meal-edit-form"
-                className="btn btn-primary"
-                disabled={busy}
-              >
-                {updateMutation.isPending ? 'Saving...' : 'Save changes'}
-              </button>
-            </div>
+
+              <div className="modal-footer-right">
+                <button
+                  type="button"
+                  className="btn btn-secondary meal-cancel-edit-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setIsEditing(false);
+                    setFormError(null);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="meal-edit-form"
+                  className="btn btn-primary meal-save-edit-btn"
+                  disabled={busy}
+                >
+                  {updateMutation.isPending ? 'Saving...' : 'Save changes'}
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>

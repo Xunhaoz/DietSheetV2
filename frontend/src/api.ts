@@ -70,6 +70,13 @@ export interface MealPatch {
   fiberG?: number | null;
 }
 
+export interface MealReanalyzeInput {
+  capturedAt?: string;
+  mealType?: MealType;
+  notes?: string | null;
+  foods?: string | null;
+}
+
 export interface MealReceipt {
   mealId: string;
 }
@@ -294,6 +301,23 @@ export function patchMeal(handle: string, mealId: string, patch: MealPatch): Pro
     headers: { 'Content-Type': 'application/json' },
     body,
   }));
+}
+
+export function reanalyzeMeal(
+  handle: string,
+  mealId: string,
+  payload?: MealReanalyzeInput,
+): Promise<MealOut> {
+  const body = JSON.stringify(payload ?? {});
+  return authedRequest<MealOut>(
+    handle,
+    `${API_BASE}/meals/${encodeURIComponent(mealId)}/reanalyze`,
+    () => ({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }),
+  );
 }
 
 export function deleteMeal(handle: string, mealId: string): Promise<void> {

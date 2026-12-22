@@ -1335,6 +1335,22 @@ button:disabled {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.modal-footer .btn {
+  white-space: nowrap;
+}
+
+.icon-spin {
+  flex-shrink: 0;
+  animation: gate-spin 900ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-spin {
+    animation: none;
+  }
 }
 
 .modal-header-actions {
@@ -2177,6 +2193,32 @@ button:disabled {
   }
 
   .modal-footer > .modal-footer-right .btn {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .modal-footer.modal-footer-edit {
+    flex-direction: column;
+  }
+
+  .modal-footer.modal-footer-edit > .modal-footer-right {
+    display: contents;
+  }
+
+  .modal-footer.modal-footer-edit .meal-save-edit-btn {
+    order: 1;
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .modal-footer.modal-footer-edit .meal-reanalyze-edit-btn {
+    order: 2;
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .modal-footer.modal-footer-edit .meal-cancel-edit-btn {
+    order: 3;
     width: 100%;
     min-height: 42px;
   }

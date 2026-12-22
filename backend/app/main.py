@@ -62,6 +62,7 @@ def create_app(
             task.cancel()
         if bg_tasks:
             await asyncio.gather(*bg_tasks, return_exceptions=True)
+        app.state.meal_tasks.clear()
         engine.dispose()
 
     app = FastAPI(title="DietSheet", version="2.0.0", lifespan=lifespan)
@@ -71,6 +72,8 @@ def create_app(
     app.state.analyzer = analyzer
     app.state.sync_background = sync_background
     app.state.bg_tasks = set()
+    app.state.meal_tasks = {}
+    app.state.analysis_generations = {}
 
     register_error_handlers(app)
 
