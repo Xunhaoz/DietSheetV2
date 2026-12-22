@@ -21,6 +21,8 @@ import {
   toDateAndTimeInZone,
   zonedDateTimeToIsoUtc,
 } from '../utils';
+import DatePicker from './DatePicker';
+import TimePicker from './TimePicker';
 
 interface MealModalProps {
   handle: string;
@@ -120,6 +122,7 @@ export default function MealModal({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' && !busy) {
         onClose();
       }
@@ -330,12 +333,12 @@ export default function MealModal({
                   <label className="field-label" htmlFor="edit-meal-date">
                     Date
                   </label>
-                  <input
+                  <DatePicker
                     id="edit-meal-date"
-                    type="date"
-                    className="input"
+                    variant="input"
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={setDate}
+                    disabled={busy}
                     required
                   />
                 </div>
@@ -343,12 +346,11 @@ export default function MealModal({
                   <label className="field-label" htmlFor="edit-meal-time">
                     Time
                   </label>
-                  <input
+                  <TimePicker
                     id="edit-meal-time"
-                    type="time"
-                    className="input"
                     value={time}
-                    onChange={(e) => setTime(e.target.value)}
+                    onChange={setTime}
+                    disabled={busy}
                     required
                   />
                 </div>

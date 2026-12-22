@@ -20,6 +20,8 @@ import {
   toDateAndTimeInZone,
   zonedDateTimeToIsoUtc,
 } from '../utils';
+import DatePicker from './DatePicker';
+import TimePicker from './TimePicker';
 
 interface BodyModalProps {
   handle: string;
@@ -133,6 +135,7 @@ export default function BodyModal({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' && !busy) {
         onClose();
       }
@@ -316,12 +319,12 @@ export default function BodyModal({
                   <label className="field-label" htmlFor="body-date">
                     Date
                   </label>
-                  <input
+                  <DatePicker
                     id="body-date"
-                    type="date"
-                    className="input"
+                    variant="input"
                     value={form.date}
-                    onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                    onChange={(nextDate) => setForm((f) => ({ ...f, date: nextDate }))}
+                    disabled={busy}
                     required
                   />
                 </div>
@@ -329,12 +332,11 @@ export default function BodyModal({
                   <label className="field-label" htmlFor="body-time">
                     Time
                   </label>
-                  <input
+                  <TimePicker
                     id="body-time"
-                    type="time"
-                    className="input"
                     value={form.time}
-                    onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
+                    onChange={(nextTime) => setForm((f) => ({ ...f, time: nextTime }))}
+                    disabled={busy}
                     required
                   />
                 </div>

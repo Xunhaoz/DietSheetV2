@@ -4,6 +4,7 @@ import { ApiError, fetchDashboard, type MealOut } from './api';
 import AddMealModal from './components/AddMealModal';
 import BodyModal from './components/BodyModal';
 import CalorieDonut from './components/CalorieDonut';
+import DatePicker from './components/DatePicker';
 import GoalsModal from './components/GoalsModal';
 import MealModal from './components/MealModal';
 import MealsList from './components/MealsList';
@@ -196,14 +197,13 @@ export default function App() {
               >
                 <ChevronLeftIcon />
               </button>
-              <input
-                type="date"
-                className="date-input"
-                aria-label="Select date"
+              <DatePicker
+                variant="compact"
+                ariaLabel="Select date"
                 value={activeDate}
-                onChange={(e) => {
-                  if (isIsoDate(e.target.value)) {
-                    setSelectedDate(e.target.value);
+                onChange={(nextDate) => {
+                  if (isIsoDate(nextDate)) {
+                    setSelectedDate(nextDate);
                   }
                 }}
               />

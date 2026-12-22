@@ -8,6 +8,8 @@ import {
   MEAL_TYPE_OPTIONS,
   zonedDateTimeToIsoUtc,
 } from '../utils';
+import DatePicker from './DatePicker';
+import TimePicker from './TimePicker';
 
 interface AddMealModalProps {
   handle: string;
@@ -112,6 +114,7 @@ export default function AddMealModal({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' && !mutation.isPending) {
         onClose();
       }
@@ -320,12 +323,12 @@ export default function AddMealModal({
               <label className="field-label" htmlFor="add-meal-date">
                 Date
               </label>
-              <input
+              <DatePicker
                 id="add-meal-date"
-                type="date"
-                className="input"
+                variant="input"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={setDate}
+                disabled={mutation.isPending}
                 required
               />
             </div>
@@ -334,12 +337,11 @@ export default function AddMealModal({
               <label className="field-label" htmlFor="add-meal-time">
                 Time
               </label>
-              <input
+              <TimePicker
                 id="add-meal-time"
-                type="time"
-                className="input"
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={setTime}
+                disabled={mutation.isPending}
                 required
               />
             </div>

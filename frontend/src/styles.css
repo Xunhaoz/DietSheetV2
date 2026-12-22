@@ -532,18 +532,6 @@ button:disabled {
   opacity: 0.6;
 }
 
-.date-input {
-  border: none;
-  background: transparent;
-  padding: 6px 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-primary);
-  font-variant-numeric: tabular-nums;
-  outline: none;
-  border-radius: 6px;
-}
-
 /* ---------- Cards ---------- */
 
 .card {
@@ -1216,9 +1204,7 @@ button:disabled {
   transition: border-color 120ms ease;
 }
 
-.input[type='number'],
-.input[type='date'],
-.input[type='time'] {
+.input[type='number'] {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1891,16 +1877,6 @@ button:disabled {
     flex-shrink: 0;
   }
 
-  .date-input {
-    flex: 0 1 auto;
-    width: auto;
-    min-width: 0;
-    text-align: center;
-    padding: 4px 8px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-
   .charts-grid,
   .details-grid {
     display: contents;
@@ -2148,8 +2124,7 @@ button:disabled {
 @media (max-width: 639px) {
   .input,
   .select,
-  .textarea,
-  .date-input {
+  .textarea {
     font-size: 16px;
   }
 
