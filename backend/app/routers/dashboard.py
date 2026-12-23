@@ -1,10 +1,12 @@
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
 
 from app.db import DbSession
 from app.errors import InvalidInputError
@@ -71,29 +73,19 @@ def _summarize_nutrient(
     )
 
 
-@router.get("/users/{handle}/dashboard", response_model=DashboardOut)
-def get_dashboard(
-    handle: str,
-    request: Request,
-    db: DbSession,
-    selected_date: Annotated[str | None, Query(alias="date")] = None,
-) -> DashboardOut:
-    user = get_user_by_handle(db, handle)
-    tz = ZoneInfo(user.timezone)
-    today_local = datetime.now(tz).date()
-
-    target_date = today_local if selected_date is None else _parse_iso_date(selected_date)
-
-    # 30-day window ending on the selected date (inclusive).
-    trend_end = target_date
-    trend_start = trend_end - timedelta(days=29)
-
+def _load_meals_by_local_day(
+    db: Session,
+    user_id: UUID,
+    tz: ZoneInfo,
+    start_day: date,
+    end_day: date,
+) -> dict[date, list[Meal]]:
     # Pad DB bounds slightly to stay immune to midnight DST transitions, then bucket by local day.
     window_start_utc = (
-        datetime.combine(trend_start, time.min, tzinfo=tz).astimezone(UTC) - timedelta(hours=2)
+        datetime.combine(start_day, time.min, tzinfo=tz).astimezone(UTC) - timedelta(hours=2)
     )
     window_end_utc = (
-        datetime.combine(trend_end + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
+        datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
         + timedelta(hours=2)
     )
 
@@ -101,7 +93,7 @@ def get_dashboard(
         db.scalars(
             select(Meal)
             .where(
-                Meal.user_id == user.id,
+                Meal.user_id == user_id,
                 Meal.captured_at >= window_start_utc,
                 Meal.captured_at < window_end_utc,
             )
@@ -112,24 +104,18 @@ def get_dashboard(
     meals_by_day: dict[date, list[Meal]] = {}
     for meal in window_meals:
         local_day = ensure_utc(meal.captured_at).astimezone(tz).date()
-        if trend_start <= local_day <= trend_end:
+        if start_day <= local_day <= end_day:
             meals_by_day.setdefault(local_day, []).append(meal)
+    return meals_by_day
 
-    day_meals = meals_by_day.get(target_date, [])
-    analyzing_count = sum(1 for m in day_meals if m.status == "analyzing")
-    failed_count = sum(1 for m in day_meals if m.status == "failed")
 
-    summary = DailySummary(
-        meal_count=len(day_meals),
-        analyzing_count=analyzing_count,
-        failed_count=failed_count,
-        calories_kcal=_summarize_nutrient(day_meals, "calories_kcal", user.goal_calories_kcal),
-        carbs_g=_summarize_nutrient(day_meals, "carbs_g", user.goal_carbs_g),
-        protein_g=_summarize_nutrient(day_meals, "protein_g", user.goal_protein_g),
-        fat_g=_summarize_nutrient(day_meals, "fat_g", user.goal_fat_g),
-        fiber_g=_summarize_nutrient(day_meals, "fiber_g", user.goal_fiber_g),
-    )
-
+def _build_trend(
+    *,
+    meals_by_day: dict[date, list[Meal]],
+    trend_start: date,
+    trend_end: date,
+    goal_calories_kcal: Decimal | None,
+) -> TrendOut:
     points: list[TrendPoint] = []
     recorded_days = 0
     for offset in range(30):
@@ -149,6 +135,85 @@ def get_dashboard(
             )
         )
 
+    return TrendOut(
+        start_date=trend_start,
+        end_date=trend_end,
+        recorded_days=recorded_days,
+        target_calories_kcal=(
+            float(goal_calories_kcal) if goal_calories_kcal is not None else None
+        ),
+        points=points,
+    )
+
+
+@router.get("/users/{handle}/trend", response_model=TrendOut)
+def get_trend(
+    handle: str,
+    db: DbSession,
+    end_date: Annotated[str | None, Query(alias="endDate")] = None,
+) -> TrendOut:
+    user = get_user_by_handle(db, handle)
+    tz = ZoneInfo(user.timezone)
+    today_local = datetime.now(tz).date()
+
+    trend_end = today_local if end_date is None else _parse_iso_date(end_date)
+    trend_start = trend_end - timedelta(days=29)
+    meals_by_day = _load_meals_by_local_day(db, user.id, tz, trend_start, trend_end)
+    return _build_trend(
+        meals_by_day=meals_by_day,
+        trend_start=trend_start,
+        trend_end=trend_end,
+        goal_calories_kcal=user.goal_calories_kcal,
+    )
+
+
+@router.get("/users/{handle}/dashboard", response_model=DashboardOut)
+def get_dashboard(
+    handle: str,
+    request: Request,
+    db: DbSession,
+    selected_date: Annotated[str | None, Query(alias="date")] = None,
+    trend_end: Annotated[str | None, Query(alias="trendEnd")] = None,
+) -> DashboardOut:
+    user = get_user_by_handle(db, handle)
+    tz = ZoneInfo(user.timezone)
+    today_local = datetime.now(tz).date()
+
+    target_date = today_local if selected_date is None else _parse_iso_date(selected_date)
+
+    # 30-day window ending on trendEnd when provided, or on the selected date (inclusive).
+    trend_end_date = target_date if trend_end is None else _parse_iso_date(trend_end)
+    trend_start = trend_end_date - timedelta(days=29)
+
+    meals_by_day = _load_meals_by_local_day(db, user.id, tz, trend_start, trend_end_date)
+    if trend_start <= target_date <= trend_end_date:
+        day_meals = meals_by_day.get(target_date, [])
+    else:
+        day_meals = _load_meals_by_local_day(db, user.id, tz, target_date, target_date).get(
+            target_date, []
+        )
+
+    analyzing_count = sum(1 for m in day_meals if m.status == "analyzing")
+    failed_count = sum(1 for m in day_meals if m.status == "failed")
+
+    summary = DailySummary(
+        meal_count=len(day_meals),
+        analyzing_count=analyzing_count,
+        failed_count=failed_count,
+        calories_kcal=_summarize_nutrient(day_meals, "calories_kcal", user.goal_calories_kcal),
+        carbs_g=_summarize_nutrient(day_meals, "carbs_g", user.goal_carbs_g),
+        protein_g=_summarize_nutrient(day_meals, "protein_g", user.goal_protein_g),
+        fat_g=_summarize_nutrient(day_meals, "fat_g", user.goal_fat_g),
+        fiber_g=_summarize_nutrient(day_meals, "fiber_g", user.goal_fiber_g),
+    )
+
+    trend = _build_trend(
+        meals_by_day=meals_by_day,
+        trend_start=trend_start,
+        trend_end=trend_end_date,
+        goal_calories_kcal=user.goal_calories_kcal,
+    )
+
     latest_body = db.scalar(
         select(BodyMeasurement)
         .where(BodyMeasurement.user_id == user.id)
@@ -165,15 +230,7 @@ def get_dashboard(
         goals=goals_to_out(user),
         summary=summary,
         meals=[meal_to_out(m) for m in day_meals],
-        trend=TrendOut(
-            start_date=trend_start,
-            end_date=trend_end,
-            recorded_days=recorded_days,
-            target_calories_kcal=(
-                float(user.goal_calories_kcal) if user.goal_calories_kcal is not None else None
-            ),
-            points=points,
-        ),
+        trend=trend,
         latest_body=body_to_out(latest_body) if latest_body is not None else None,
     )
 

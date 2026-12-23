@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import { memo, type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CartesianGrid,
   Line,
@@ -18,6 +18,7 @@ interface TrendChartProps {
   selectedDate: string;
   todayDate: string;
   onSelectDate: (date: string) => void;
+  onChangeTrendEnd: (nextEndDate: string | null) => void;
 }
 
 interface CustomTooltipProps {
@@ -33,7 +34,7 @@ interface DragState {
   startX: number;
   startY: number;
   anchorX: number;
-  currentDate: string;
+  currentEndDate: string;
   pxPerDay: number;
   hasDragged: boolean;
   captured: boolean;
@@ -44,13 +45,61 @@ const MIN_PX_PER_DAY = 18;
 const MAX_PX_PER_DAY = 28;
 const WHEEL_STEP_PX = 36;
 const WHEEL_IDLE_RESET_MS = 250;
+const NAV_PENDING_WINDOW_MS = 600;
 
-function clampShiftedDate(currentDate: string, deltaDays: number, todayDate: string): string {
-  const next = shiftIsoDate(currentDate, deltaDays);
-  if (deltaDays > 0 && isIsoDate(todayDate) && currentDate <= todayDate && next > todayDate) {
+function getRightBound(selectedDate: string, todayDate: string): string {
+  if (isIsoDate(todayDate)) {
+    if (isIsoDate(selectedDate) && selectedDate > todayDate) {
+      return selectedDate;
+    }
     return todayDate;
   }
+  return isIsoDate(selectedDate) ? selectedDate : '';
+}
+
+function clampTrendEndDate(
+  currentEndDate: string,
+  deltaDays: number,
+  rightBound: string,
+): string {
+  const next = shiftIsoDate(currentEndDate, deltaDays);
+  if (deltaDays > 0 && isIsoDate(rightBound)) {
+    if (currentEndDate >= rightBound) {
+      return currentEndDate;
+    }
+    if (next > rightBound) {
+      return rightBound;
+    }
+  }
   return next;
+}
+
+function PanChevronLeftIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M15 18L9 12L15 6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function PanChevronRightIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M9 18L15 12L9 6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 function TrendTooltip({ active, label, payload, pointsByDate }: CustomTooltipProps) {
@@ -80,60 +129,91 @@ interface CustomDotProps {
   cy?: number;
   value?: number | null;
   payload?: TrendPoint;
-  selectedDate: string;
+  selectedDate: string | null;
 }
 
 function TrendDot({ cx, cy, value, payload, selectedDate }: CustomDotProps) {
   if (cx === undefined || cy === undefined || value === null || value === undefined) {
     return null;
   }
-  const isSelected = payload?.date === selectedDate;
+  const isSelected = selectedDate !== null && payload?.date === selectedDate;
   if (isSelected) {
     return (
-      <circle
-        cx={cx}
-        cy={cy}
-        r={5}
-        fill="#222222"
-        stroke="#ffffff"
-        strokeWidth={2}
-      />
+      <g className="trend-dot-selected-group">
+        <circle
+          className="trend-dot-halo"
+          cx={cx}
+          cy={cy}
+          r={9}
+          fill="rgba(24, 24, 27, 0.12)"
+          pointerEvents="none"
+        />
+        <circle
+          className="trend-dot-selected"
+          cx={cx}
+          cy={cy}
+          r={5}
+          fill="#18181b"
+          stroke="#ffffff"
+          strokeWidth={2}
+        />
+      </g>
     );
   }
   return <circle cx={cx} cy={cy} r={2.75} fill="#252525" stroke="none" />;
 }
 
-export default function TrendChart({
+function TrendChart({
   trend,
   selectedDate,
   todayDate,
   onSelectDate,
+  onChangeTrendEnd,
 }: TrendChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickUntilRef = useRef(0);
   const wheelAccumRef = useRef(0);
   const wheelLastTsRef = useRef(0);
+  const wheelEndDateRef = useRef(trend.endDate);
+  const navPendingRef = useRef<{ targetEnd: string; ts: number } | null>(null);
 
-  const latestDateRef = useRef(selectedDate);
+  const rightBound = getRightBound(selectedDate, todayDate);
+
+  const trendEndDateRef = useRef(trend.endDate);
   const todayDateRef = useRef(todayDate);
-  const onSelectDateRef = useRef(onSelectDate);
+  const rightBoundRef = useRef(rightBound);
+  const onChangeTrendEndRef = useRef(onChangeTrendEnd);
 
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [containerWidth, setContainerWidth] = useState(0);
 
   useEffect(() => {
-    latestDateRef.current = selectedDate;
-  }, [selectedDate]);
+    trendEndDateRef.current = trend.endDate;
+    if (navPendingRef.current && navPendingRef.current.targetEnd === trend.endDate) {
+      navPendingRef.current = null;
+    }
+  }, [trend.endDate]);
 
   useEffect(() => {
     todayDateRef.current = todayDate;
   }, [todayDate]);
 
   useEffect(() => {
-    onSelectDateRef.current = onSelectDate;
-  }, [onSelectDate]);
+    rightBoundRef.current = rightBound;
+  }, [rightBound]);
+
+  useEffect(() => {
+    onChangeTrendEndRef.current = onChangeTrendEnd;
+  }, [onChangeTrendEnd]);
+
+  const emitTrendEnd = (nextEndDate: string) => {
+    const today = todayDateRef.current;
+    onChangeTrendEndRef.current(
+      isIsoDate(today) && nextEndDate === today ? null : nextEndDate,
+    );
+  };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -166,28 +246,34 @@ export default function TrendChart({
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) === 0) {
         return;
       }
-      if (!isIsoDate(latestDateRef.current)) {
-        return;
-      }
-
-      e.preventDefault();
 
       const now = performance.now();
       if (now - wheelLastTsRef.current > WHEEL_IDLE_RESET_MS) {
         wheelAccumRef.current = 0;
+        wheelEndDateRef.current = trendEndDateRef.current;
       }
+      if (!isIsoDate(wheelEndDateRef.current)) {
+        return;
+      }
+
+      e.preventDefault();
       wheelLastTsRef.current = now;
+      navPendingRef.current = null;
 
       const scaledDelta = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
       wheelAccumRef.current += scaledDelta;
 
       const steps = Math.trunc(wheelAccumRef.current / WHEEL_STEP_PX);
       if (steps !== 0) {
-        const nextDate = clampShiftedDate(latestDateRef.current, steps, todayDateRef.current);
-        if (nextDate !== latestDateRef.current) {
-          latestDateRef.current = nextDate;
+        const nextEndDate = clampTrendEndDate(
+          wheelEndDateRef.current,
+          steps,
+          rightBoundRef.current,
+        );
+        if (nextEndDate !== wheelEndDateRef.current) {
+          wheelEndDateRef.current = nextEndDate;
           wheelAccumRef.current -= steps * WHEEL_STEP_PX;
-          onSelectDateRef.current(nextDate);
+          emitTrendEnd(nextEndDate);
         } else {
           wheelAccumRef.current = 0;
         }
@@ -202,7 +288,7 @@ export default function TrendChart({
     if (e.pointerType === 'mouse' && e.button !== 0) {
       return;
     }
-    if (!isIsoDate(latestDateRef.current)) {
+    if (!isIsoDate(trendEndDateRef.current)) {
       return;
     }
 
@@ -215,7 +301,7 @@ export default function TrendChart({
       startX: e.clientX,
       startY: e.clientY,
       anchorX: e.clientX,
-      currentDate: latestDateRef.current,
+      currentEndDate: trendEndDateRef.current,
       pxPerDay,
       hasDragged: false,
       captured: false,
@@ -246,6 +332,7 @@ export default function TrendChart({
       }
 
       drag.hasDragged = true;
+      navPendingRef.current = null;
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.captured = true;
@@ -259,12 +346,11 @@ export default function TrendChart({
     const steps = Math.trunc(deltaFromAnchor / drag.pxPerDay);
 
     if (steps !== 0) {
-      const nextDate = clampShiftedDate(drag.currentDate, -steps, todayDateRef.current);
-      if (nextDate !== drag.currentDate) {
-        drag.currentDate = nextDate;
-        latestDateRef.current = nextDate;
+      const nextEndDate = clampTrendEndDate(drag.currentEndDate, -steps, rightBoundRef.current);
+      if (nextEndDate !== drag.currentEndDate) {
+        drag.currentEndDate = nextEndDate;
         drag.anchorX += steps * drag.pxPerDay;
-        onSelectDateRef.current(nextDate);
+        emitTrendEnd(nextEndDate);
       } else {
         drag.anchorX = e.clientX;
       }
@@ -273,8 +359,8 @@ export default function TrendChart({
     const remainder = e.clientX - drag.anchorX;
     if (
       remainder < 0 &&
-      isIsoDate(todayDateRef.current) &&
-      drag.currentDate === todayDateRef.current
+      isIsoDate(rightBoundRef.current) &&
+      drag.currentEndDate >= rightBoundRef.current
     ) {
       setDragOffsetPx(Math.max(-10, remainder * 0.2));
     } else {
@@ -318,7 +404,31 @@ export default function TrendChart({
     }
   };
 
-  const pointsByDate = new Map(trend.points.map((pt) => [pt.date, pt]));
+  const handlePanByDays = (deltaDays: number) => {
+    const now = performance.now();
+    const pending = navPendingRef.current;
+    const baseEndDate =
+      pending && now - pending.ts < NAV_PENDING_WINDOW_MS && pending.targetEnd !== trend.endDate
+        ? pending.targetEnd
+        : trend.endDate;
+    if (!isIsoDate(baseEndDate)) return;
+
+    const nextEndDate = clampTrendEndDate(baseEndDate, deltaDays, rightBound);
+    if (nextEndDate === baseEndDate) return;
+
+    navPendingRef.current = { targetEnd: nextEndDate, ts: now };
+    emitTrendEnd(nextEndDate);
+  };
+
+  const handleJumpLatest = () => {
+    navPendingRef.current = null;
+    onChangeTrendEnd(null);
+  };
+
+  const pointsByDate = useMemo(
+    () => new Map(trend.points.map((pt) => [pt.date, pt])),
+    [trend.points],
+  );
 
   const handleChartClick = (state: MouseHandlerDataParam) => {
     if (performance.now() < suppressClickUntilRef.current) {
@@ -340,28 +450,69 @@ export default function TrendChart({
   };
 
   const totalWindowDays = trend.points.length || 30;
-  const maxDataKcal = trend.points.reduce(
-    (max, pt) => (pt.caloriesKcal !== null && pt.caloriesKcal > max ? pt.caloriesKcal : max),
-    0,
-  );
-  const maxRef = trend.targetCaloriesKcal ?? 0;
-  const yTop = Math.max(maxDataKcal, maxRef);
-  const yDomainMax = yTop > 0 ? Math.ceil((yTop * 1.15) / 100) * 100 : 2000;
+  const yDomainMax = useMemo(() => {
+    const maxDataKcal = trend.points.reduce(
+      (max, pt) => (pt.caloriesKcal !== null && pt.caloriesKcal > max ? pt.caloriesKcal : max),
+      0,
+    );
+    const maxRef = trend.targetCaloriesKcal ?? 0;
+    const yTop = Math.max(maxDataKcal, maxRef);
+    return yTop > 0 ? Math.ceil((yTop * 1.15) / 100) * 100 : 2000;
+  }, [trend.points, trend.targetCaloriesKcal]);
 
   const isCompact = containerWidth > 0 && containerWidth < 460;
-  const refDate = pointsByDate.has(selectedDate) ? selectedDate : trend.endDate;
+  const visibleSelectedDate =
+    isIsoDate(selectedDate) && pointsByDate.has(selectedDate) ? selectedDate : null;
+  const canPanLater =
+    isIsoDate(trend.endDate) && (!isIsoDate(rightBound) || trend.endDate < rightBound);
+  const showLatest =
+    isIsoDate(todayDate) && isIsoDate(trend.endDate) && trend.endDate !== todayDate;
 
   return (
     <section className="card trend-card" aria-label="30-Day Calorie Trend">
       <div className="card-header trend-card-header">
         <h2 className="card-title">30-Day Calorie Trend</h2>
-        <span className="card-meta trend-card-meta">
-          {formatShortDate(trend.startDate)} – {formatShortDate(trend.endDate)} ·{' '}
-          {trend.recordedDays}/{totalWindowDays} days
-          {trend.targetCaloriesKcal !== null
-            ? ` · Target ${formatKcal(trend.targetCaloriesKcal)} kcal`
-            : ''}
-        </span>
+        <div className="trend-header-right">
+          <span className="card-meta trend-card-meta">
+            {formatShortDate(trend.startDate)} – {formatShortDate(trend.endDate)} ·{' '}
+            {trend.recordedDays}/{totalWindowDays} days
+            {trend.targetCaloriesKcal !== null
+              ? ` · Target ${formatKcal(trend.targetCaloriesKcal)} kcal`
+              : ''}
+          </span>
+          <div className="trend-nav-controls" role="group" aria-label="Pan trend window">
+            {showLatest && (
+              <button
+                type="button"
+                className="trend-latest-btn"
+                aria-label="Jump to latest 30 days"
+                onClick={handleJumpLatest}
+              >
+                Latest
+              </button>
+            )}
+            <button
+              type="button"
+              className="trend-nav-btn"
+              aria-label="Pan trend earlier"
+              title="Previous 7 days"
+              disabled={!isIsoDate(trend.endDate)}
+              onClick={() => handlePanByDays(-7)}
+            >
+              <PanChevronLeftIcon />
+            </button>
+            <button
+              type="button"
+              className="trend-nav-btn"
+              aria-label="Pan trend later"
+              title="Next 7 days"
+              disabled={!isIsoDate(trend.endDate) || !canPanLater}
+              onClick={() => handlePanByDays(7)}
+            >
+              <PanChevronRightIcon />
+            </button>
+          </div>
+        </div>
       </div>
 
       <div
@@ -414,8 +565,8 @@ export default function TrendChart({
                 content={<TrendTooltip pointsByDate={pointsByDate} />}
                 cursor={{ stroke: '#cccccc', strokeWidth: 1 }}
               />
-              {isIsoDate(refDate) && (
-                <ReferenceLine x={refDate} stroke="#d4d4d4" strokeDasharray="2 2" />
+              {visibleSelectedDate && (
+                <ReferenceLine x={visibleSelectedDate} stroke="#d4d4d4" strokeDasharray="2 2" />
               )}
               {trend.targetCaloriesKcal !== null && (
                 <ReferenceLine
@@ -439,7 +590,7 @@ export default function TrendChart({
                     cy={props.cy}
                     value={props.value}
                     payload={props.payload}
-                    selectedDate={refDate}
+                    selectedDate={visibleSelectedDate}
                   />
                 )}
                 activeDot={{
@@ -456,3 +607,5 @@ export default function TrendChart({
     </section>
   );
 }
+
+export default memo(TrendChart);

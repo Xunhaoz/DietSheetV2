@@ -125,6 +125,7 @@ export default function MealModal({
         };
       });
       void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+      void queryClient.invalidateQueries({ queryKey: ['trend', handle] });
       const prevDay = toDateAndTimeInZone(meal.capturedAt, timezone).date;
       const nextDay = toDateAndTimeInZone(updated.capturedAt, timezone).date;
       setIsEditing(false);
@@ -140,6 +141,7 @@ export default function MealModal({
     mutationFn: () => deleteMeal(handle, meal.id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+      void queryClient.invalidateQueries({ queryKey: ['trend', handle] });
       onClose();
     },
     onError: (err) => {
@@ -170,6 +172,7 @@ export default function MealModal({
         };
       });
       void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+      void queryClient.invalidateQueries({ queryKey: ['trend', handle] });
       const prevDay = toDateAndTimeInZone(meal.capturedAt, timezone).date;
       const nextDay = toDateAndTimeInZone(updated.capturedAt, timezone).date;
       setIsEditing(false);

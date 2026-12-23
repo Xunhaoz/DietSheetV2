@@ -105,6 +105,7 @@ export default function AddMealModal({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+      void queryClient.invalidateQueries({ queryKey: ['trend', handle] });
       onUploaded(date);
     },
     onError: (err) => {

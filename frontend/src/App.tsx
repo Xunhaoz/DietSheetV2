@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, fetchDashboard, type MealOut } from './api';
+import { ApiError, fetchDashboard, fetchTrend, type MealOut } from './api';
 import AddMealModal from './components/AddMealModal';
 import BodyModal from './components/BodyModal';
 import CalorieDonut from './components/CalorieDonut';
@@ -99,6 +99,7 @@ export default function App() {
   const queryClient = useQueryClient();
   const [handle, setHandle] = useState<string>(() => readUserFromUrl());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [trendEndDate, setTrendEndDate] = useState<string | null>(null);
   const [selectedMeal, setSelectedMeal] = useState<MealOut | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
   const [showGoals, setShowGoals] = useState(false);
@@ -108,6 +109,7 @@ export default function App() {
     const onPopState = () => {
       setHandle(readUserFromUrl());
       setSelectedDate(null);
+      setTrendEndDate(null);
       setSelectedMeal(null);
       setShowAddMeal(false);
       setShowGoals(false);
@@ -131,6 +133,68 @@ export default function App() {
   const error = dashboardQuery.error;
   const data = dashboardQuery.data;
   const isNotFound = !handle || (error instanceof ApiError && error.status === 404);
+  const isDaySwitching = dashboardQuery.isPlaceholderData;
+  const todayDate = data?.today ?? '';
+
+  const trendQuery = useQuery({
+    queryKey: ['trend', handle, trendEndDate ?? 'today'],
+    queryFn: () => fetchTrend(handle, trendEndDate ?? undefined),
+    enabled: handle.length > 0 && !isNotFound,
+    retry: (failureCount, err) =>
+      !(err instanceof ApiError && err.status === 404) && failureCount < 2,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === handle ? prev : undefined),
+  });
+
+  const prevSummarySnapshotRef = useRef<{
+    handle: string;
+    date: string;
+    analyzingCount: number;
+    caloriesTotal: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!data || dashboardQuery.isPlaceholderData) {
+      return;
+    }
+    const next = {
+      handle: data.user.handle,
+      date: data.date,
+      analyzingCount: data.summary.analyzingCount,
+      caloriesTotal: data.summary.caloriesKcal.total,
+    };
+    const prev = prevSummarySnapshotRef.current;
+    prevSummarySnapshotRef.current = next;
+
+    if (
+      prev &&
+      prev.handle === next.handle &&
+      prev.date === next.date &&
+      (next.analyzingCount < prev.analyzingCount ||
+        (prev.analyzingCount > 0 && next.caloriesTotal !== prev.caloriesTotal))
+    ) {
+      void queryClient.invalidateQueries({ queryKey: ['trend', handle] });
+    }
+  }, [data, dashboardQuery.isPlaceholderData, handle, queryClient]);
+
+  const handleSelectDateFromChart = useCallback(
+    (date: string) => {
+      if (!isIsoDate(date)) return;
+      setSelectedDate(isIsoDate(todayDate) && date === todayDate ? null : date);
+    },
+    [todayDate],
+  );
+
+  const handleChangeTrendEnd = useCallback(
+    (nextEndDate: string | null) => {
+      if (nextEndDate === null) {
+        setTrendEndDate(null);
+        return;
+      }
+      if (!isIsoDate(nextEndDate)) return;
+      setTrendEndDate(isIsoDate(todayDate) && nextEndDate === todayDate ? null : nextEndDate);
+    },
+    [todayDate],
+  );
 
   useEffect(() => {
     if (isNotFound) {
@@ -154,21 +218,51 @@ export default function App() {
     return <GateError onRetry={() => void dashboardQuery.refetch()} />;
   }
 
-  const activeDate = selectedDate ?? data.date;
-  const todayDate = data.today;
+  const activeDate = selectedDate ?? (isDaySwitching ? data.today : data.date);
+  const displayedDate = data.date;
   const timezone = data.user.timezone;
+  const activeTrend = trendQuery.data ?? data.trend;
+  const displayError =
+    error ??
+    (trendQuery.error && !(trendQuery.error instanceof ApiError && trendQuery.error.status === 404)
+      ? trendQuery.error
+      : null);
   const liveMeal = selectedMeal
     ? (data.meals.find((m) => m.id === selectedMeal.id) ?? selectedMeal)
     : null;
 
+  const handleSelectDateFromHeader = (nextDate: string) => {
+    if (!isIsoDate(nextDate)) return;
+    setSelectedDate(isIsoDate(todayDate) && nextDate === todayDate ? null : nextDate);
+
+    if (isIsoDate(activeTrend.startDate) && isIsoDate(activeTrend.endDate)) {
+      if (nextDate < activeTrend.startDate || nextDate > activeTrend.endDate) {
+        if (isIsoDate(todayDate) && nextDate <= todayDate) {
+          const centeredEnd = shiftIsoDate(nextDate, 14);
+          const nextEnd = centeredEnd > todayDate ? todayDate : centeredEnd;
+          setTrendEndDate(nextEnd === todayDate ? null : nextEnd);
+        } else {
+          setTrendEndDate(nextDate);
+        }
+      }
+    }
+  };
+
   const handleStepDate = (delta: number) => {
     if (!isIsoDate(activeDate)) return;
-    setSelectedDate(shiftIsoDate(activeDate, delta));
+    handleSelectDateFromHeader(shiftIsoDate(activeDate, delta));
   };
 
   const handleGoToday = () => {
     setSelectedDate(null);
-    void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+    if (
+      isIsoDate(todayDate) &&
+      isIsoDate(activeTrend.startDate) &&
+      isIsoDate(activeTrend.endDate) &&
+      (todayDate < activeTrend.startDate || todayDate > activeTrend.endDate)
+    ) {
+      setTrendEndDate(null);
+    }
   };
 
   return (
@@ -184,7 +278,9 @@ export default function App() {
         <div className="page-top">
           <header className="page-header">
             <h1 className="page-title">
-              {isIsoDate(activeDate) ? formatLongDate(activeDate) : 'DietSheet'}
+              <span key={activeDate} className="page-title-animated">
+                {isIsoDate(activeDate) ? formatLongDate(activeDate) : 'DietSheet'}
+              </span>
             </h1>
 
             <div className="date-nav-group">
@@ -203,7 +299,7 @@ export default function App() {
                 value={activeDate}
                 onChange={(nextDate) => {
                   if (isIsoDate(nextDate)) {
-                    setSelectedDate(nextDate);
+                    handleSelectDateFromHeader(nextDate);
                   }
                 }}
               />
@@ -229,30 +325,42 @@ export default function App() {
             </button>
           </header>
 
-          {error && (
+          {displayError && (
             <div className="alert-error" role="alert">
-              {error instanceof Error ? error.message : 'Failed to load dashboard.'}
+              {displayError instanceof Error ? displayError.message : 'Failed to load dashboard.'}
             </div>
           )}
         </div>
 
         <div className="charts-grid">
           <TrendChart
-            trend={data.trend}
+            trend={activeTrend}
             selectedDate={activeDate}
             todayDate={todayDate}
-            onSelectDate={(date) => setSelectedDate(date)}
+            onSelectDate={handleSelectDateFromChart}
+            onChangeTrendEnd={handleChangeTrendEnd}
           />
-          <CalorieDonut calories={data.summary.caloriesKcal} />
+          <CalorieDonut
+            calories={data.summary.caloriesKcal}
+            activeDate={displayedDate}
+            isLoading={isDaySwitching}
+          />
         </div>
 
         <div className="details-grid">
-          <NutrientsPanel summary={data.summary} onEditGoals={() => setShowGoals(true)} />
+          <NutrientsPanel
+            summary={data.summary}
+            onEditGoals={() => setShowGoals(true)}
+            activeDate={displayedDate}
+            isLoading={isDaySwitching}
+          />
           <MealsList
             meals={data.meals}
             timezone={timezone}
             onSelectMeal={(meal) => setSelectedMeal(meal)}
             onAddMeal={() => setShowAddMeal(true)}
+            activeDate={displayedDate}
+            isLoading={isDaySwitching}
           />
         </div>
 
@@ -273,7 +381,7 @@ export default function App() {
           onUpdated={(updated, nextDate) => {
             setSelectedMeal(updated);
             if (nextDate) {
-              setSelectedDate(nextDate);
+              handleSelectDateFromHeader(nextDate);
             }
           }}
         />
@@ -288,7 +396,7 @@ export default function App() {
           onUploaded={(uploadedDate) => {
             setShowAddMeal(false);
             if (isIsoDate(uploadedDate)) {
-              setSelectedDate(uploadedDate);
+              handleSelectDateFromHeader(uploadedDate);
             }
           }}
         />

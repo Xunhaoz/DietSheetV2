@@ -35,6 +35,7 @@ export default function GoalsModal({ handle, goals, onClose }: GoalsModalProps) 
     mutationFn: (payload: GoalsIn) => putGoals(handle, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['dashboard', handle] });
+      void queryClient.invalidateQueries({ queryKey: ['trend', handle] });
       onClose();
     },
     onError: (err) => {

@@ -270,6 +270,11 @@ export async function fetchDashboard(handle: string, date?: string): Promise<Das
   return data;
 }
 
+export function fetchTrend(handle: string, endDate?: string): Promise<TrendOut> {
+  const query = endDate ? `?endDate=${encodeURIComponent(endDate)}` : '';
+  return requestJson<TrendOut>(`${userBase(handle)}/trend${query}`);
+}
+
 export interface UploadMealInput {
   photo: File;
   capturedAt: string;

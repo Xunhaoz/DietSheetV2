@@ -473,6 +473,14 @@ button:disabled {
   min-width: 0;
 }
 
+.page-title-animated {
+  --day-enter-y: 4px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: dayContentIn 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 .date-nav-group {
   display: inline-flex;
   align-items: center;
@@ -591,6 +599,109 @@ button:disabled {
   min-width: 0;
 }
 
+.trend-card-header {
+  row-gap: 6px;
+}
+
+.trend-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.trend-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.trend-nav-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+
+.trend-nav-btn:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--border-input);
+}
+
+.trend-nav-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.trend-nav-btn:disabled {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  opacity: 0.48;
+}
+
+.trend-latest-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-card);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+
+.trend-latest-btn:hover:not(:disabled) {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+  color: #ffffff;
+}
+
+.trend-latest-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.trend-dot-halo {
+  fill: rgba(24, 24, 27, 0.12);
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: trendDotHaloIn 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.trend-dot-selected {
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: trendDotSelectedIn 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 .trend-chart {
   flex: 1;
   min-height: 0;
@@ -671,6 +782,7 @@ button:disabled {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  transition: opacity 160ms ease 0ms;
 }
 
 .donut-visual {
@@ -683,6 +795,27 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.donut-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.donut-ring-track {
+  fill: none;
+  stroke: var(--surface-track);
+}
+
+.donut-ring-arc {
+  fill: none;
+  transition:
+    stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 200ms ease,
+    opacity 200ms ease;
 }
 
 .donut-center {
@@ -730,6 +863,7 @@ button:disabled {
   font-weight: 600;
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
+  transition: background-color 200ms ease, color 200ms ease, padding 200ms ease;
 }
 
 .donut-center-pct.is-over {
@@ -753,9 +887,14 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.donut-footer-fade {
+  animation: dayFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 .donut-footer-strong {
   color: var(--ink-primary);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Nutrients Panel ---------- */
@@ -785,6 +924,7 @@ button:disabled {
   flex-direction: column;
   justify-content: space-evenly;
   gap: 12px;
+  transition: opacity 160ms ease 0ms;
 }
 
 .nutrient-row {
@@ -845,6 +985,8 @@ button:disabled {
   padding: 1px 7px;
   min-width: 42px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
 }
 
 .nutrient-pct-badge.is-over {
@@ -862,34 +1004,9 @@ button:disabled {
   overflow: hidden;
 }
 
-.progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: #2c2c2c;
-}
-
-.progress-fill-over {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-}
-
-.progress-fill-base {
-  height: 100%;
-  background: #222222;
-}
-
-.progress-fill-marker {
-  width: 2px;
-  height: 100%;
-  background: #ffffff;
-  flex-shrink: 0;
-}
-
 .progress-fill-excess {
-  flex: 1;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   background: repeating-linear-gradient(
     -45deg,
     #222222,
@@ -897,6 +1014,37 @@ button:disabled {
     #666666 4px,
     #666666 8px
   );
+  transition: opacity 200ms ease;
+}
+
+.progress-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 999px;
+  background: #2c2c2c;
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease,
+    background-color 200ms ease,
+    border-radius 200ms ease;
+}
+
+.progress-fill.is-over {
+  background: #222222;
+  border-radius: 999px 0 0 999px;
+}
+
+.progress-fill-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ffffff;
+  transition:
+    left 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease;
 }
 
 /* ---------- Meals List ---------- */
@@ -923,6 +1071,33 @@ button:disabled {
   border-radius: 999px;
   padding: 1px 8px;
   font-variant-numeric: tabular-nums;
+}
+
+.meals-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transition: opacity 160ms ease 0ms;
+}
+
+.meals-stage {
+  --day-enter-y: 5px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: dayContentIn 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.meals-stage:has(.meals-list) {
+  --day-enter-y: 2px;
+}
+
+.meals-stage .meal-row {
+  --day-enter-y: 3px;
+  animation: dayContentIn 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--row-index, 0) * 22ms);
 }
 
 .meals-empty {
@@ -1649,6 +1824,54 @@ button:disabled {
   font-weight: 500;
 }
 
+.donut-body.is-day-loading,
+.nutrients-list.is-day-loading,
+.meals-body.is-day-loading,
+.is-day-loading {
+  opacity: 0.72;
+  transition: opacity 180ms ease 140ms;
+}
+
+@keyframes dayContentIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--day-enter-y, 4px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes trendDotHaloIn {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes trendDotSelectedIn {
+  from {
+    transform: scale(0.72);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
 /* ---------- Loading ---------- */
 
 .loading-box {
@@ -2057,14 +2280,22 @@ button:disabled {
 
   .trend-card-header {
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    align-items: stretch;
+    gap: 6px;
     margin-bottom: 10px;
+  }
+
+  .trend-header-right {
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px 10px;
   }
 
   .trend-card-meta {
     font-size: 11.5px;
     line-height: 1.35;
+    min-width: 0;
   }
 
   .trend-chart {
@@ -2245,6 +2476,20 @@ button:disabled {
   .form-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .trend-header-right {
+    gap: 6px 8px;
+  }
+
+  .trend-nav-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .trend-latest-btn {
+    height: 28px;
+    padding: 0 9px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -2275,5 +2520,33 @@ button:disabled {
 @media (max-width: 359px) {
   .mobile-body-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-title-animated,
+  .meals-stage,
+  .meals-stage .meal-row,
+  .trend-dot-halo,
+  .trend-dot-selected,
+  .donut-footer-fade,
+  .status-badge.analyzing .status-dot {
+    animation: none !important;
+  }
+
+  .donut-ring-arc,
+  .donut-center-pct,
+  .nutrient-pct-badge,
+  .progress-fill,
+  .progress-fill-excess,
+  .progress-fill-marker,
+  .trend-chart-stage,
+  .trend-nav-btn,
+  .trend-latest-btn,
+  .donut-body,
+  .nutrients-list,
+  .meals-body,
+  .is-day-loading {
+    transition: none !important;
   }
 }
